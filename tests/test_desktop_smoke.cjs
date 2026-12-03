@@ -5,11 +5,11 @@ const assert = require('node:assert/strict');
 const electron = require('electron');
 const fs = require('node:fs');
 const http = require('node:http');
-const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..'));
-const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'modelprobe-desktop-'));
+const temporary = process.env.MODELPROBE_TEST_DIR;
+assert.ok(temporary, 'Use npm run test:desktop or npm run test:packaged so the parent can clean the profile.');
 const data = path.join(temporary, 'data');
 process.env.LM_MONITOR_DATA_DIR = data;
 process.env.LM_MONITOR_SOURCE_DB = path.join(temporary, 'missing.db');
@@ -114,4 +114,3 @@ const server = http.createServer((request, response) => {
   try { run('backend?.stdin.end()'); } catch {}
   electron.app.exit(1);
 });
-electron.app.on('will-quit', () => fs.rmSync(temporary, {recursive: true, force: true}));

@@ -14,7 +14,7 @@
     "build:win": "npm run prepare:runtime -- --platform win --arch x64 && electron-builder --win --x64 --publish never",
     "check": "node --check main.cjs && node --check preload.cjs && node --check ui/app.js",
     "test": "node tests/test_ui_polling.cjs && node tests/test_thumbnail.cjs && node tests/test_provider_host.cjs && node tests/test_desktop_platforms.cjs",
-    "test:desktop": "electron tests/test_desktop_smoke.cjs",
+    "test:desktop": "node scripts/test_packaged.cjs --source",
     "test:packaged": "node scripts/test_packaged.cjs",
     "docs:screenshots": "electron scripts/render_demo.cjs"
   },
