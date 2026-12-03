@@ -40,6 +40,8 @@ npm start
 
 安装脚本先检查版本，Python 依赖放在项目 `.venv`，启动不依赖 Codex 或个人 skill 环境。如果默认 `python3` 版本过旧，可通过 `LM_MONITOR_PYTHON` 指定 Python 3.11+ 解释器。
 
+`npm ci` 的项目安装步骤会显式执行 `install-electron`，下载锁定版本的桌面运行程序；Electron 45 不再替项目自动下载。不要使用 `--ignore-scripts` 安装后直接启动或打包。构建命令明确禁止自动发布，GitHub 安装包仅由工作流上传为 Actions 产物。
+
 首次打开只读取配置与历史，不发送模型生成请求。数字监测首次使用可能先下载官方指纹参考库；该步骤失败时不会开始付费采样。
 
 ## 构建多端 App
