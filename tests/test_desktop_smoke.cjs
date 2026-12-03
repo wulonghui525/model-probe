@@ -106,6 +106,19 @@ const server = http.createServer((request, response) => {
   }
   assert.equal(JSON.stringify(snapshot).includes('offline-desktop-'), false);
   console.log('Real desktop smoke passed: OS encryption, UI save, IPC isolation, backend restart, both local protocols and token usage.');
+  // Keep a stuck native quit distinct from a failed functional assertion on CI.
+  for (const event of ['before-quit', 'will-quit', 'quit']) {
+    electron.app.on(event, () => console.log(`Desktop shutdown: ${event}.`));
+  }
+  run('backend').once('exit', () => console.log('Desktop shutdown: backend exited.'));
+  win.once('closed', () => console.log('Desktop shutdown: main window closed.'));
+  setTimeout(() => {
+    console.error('Desktop shutdown did not finish:', {
+      quitting: run('quitting'), quitFinished: run('quitFinished'), backendExitCode: run('backend.exitCode'),
+      windows: electron.BrowserWindow.getAllWindows().length
+    });
+    electron.app.exit(1);
+  }, 12000).unref();
   server.close();
   electron.app.quit();
 })().catch(error => {
