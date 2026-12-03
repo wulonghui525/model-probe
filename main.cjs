@@ -166,7 +166,8 @@ function artifactWindow(original, thumbnail = false) {
   const origin = `lm-preview://${token}`;
   const win = new BrowserWindow({ width: thumbnail ? 960 : 1040, height: thumbnail ? 640 : 820,
     useContentSize: thumbnail, show: !thumbnail, title: '鹈鹕作品 · ModelProbe', backgroundColor: '#f2f5f8',
-    webPreferences: { partition: `preview-${token}`, sandbox: true, contextIsolation: true, nodeIntegration: false,
+    // Offscreen rendering gives hidden thumbnail windows a compositor on Windows as well.
+    webPreferences: { partition: `preview-${token}`, offscreen: thumbnail, sandbox: true, contextIsolation: true, nodeIntegration: false,
       webSecurity: true, spellcheck: false, backgroundThrottling: !thumbnail } });
   (thumbnail ? thumbnailWindows : previews).add(win);
   const session = win.webContents.session;

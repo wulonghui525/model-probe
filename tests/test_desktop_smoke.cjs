@@ -74,13 +74,16 @@ const server = http.createServer((request, response) => {
   assert.equal(snapshot.providers.every(provider => provider.ready), true, 'restart must unlock local credentials');
   context.ids = snapshot.providers.map(provider => provider.id);
   await run(`callBackend('start',{provider_ids:ids,kinds:['pelican']})`);
-  const deadline = Date.now() + 10000;
+  // Fresh Windows runners may scan the bundled interpreter before its first worker starts.
+  const deadline = Date.now() + 30000;
   do {
     snapshot = await ui(`window.monitor.call('snapshot')`);
     if (snapshot.jobs.length === 2 && snapshot.jobs.every(job => job.status === 'completed')) break;
     await new Promise(resolve => setTimeout(resolve, 50));
   } while (Date.now() < deadline);
-  assert.equal(snapshot.jobs.every(job => job.status === 'completed' && job.has_html), true);
+  assert.equal(snapshot.jobs.length === 2 && snapshot.jobs.every(job => job.status === 'completed' && job.has_html), true,
+    JSON.stringify(snapshot.jobs.map(job => ({kind: job.kind, status: job.status, progress: job.progress,
+      attempt_errors: job.attempts?.map(attempt => attempt.error_code)}))));
   assert.equal(snapshot.stats.usage.total_tokens, 6);
   for (const job of snapshot.jobs) {
     assert.equal((await run(`readArtifact('${job.id}')`)).includes(Buffer.from('Offline pelican')), true, 'saved HTML must resolve inside the temporary data directory');

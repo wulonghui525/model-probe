@@ -71,6 +71,7 @@ vm.runInContext('callBackend = async (_method, params) => ({path: artifacts[para
     assert.equal(maximumActive, 1, 'background captures must remain serial');
     const first = windows[0];
     assert.equal(first.options.show, false);
+    assert.equal(first.options.webPreferences.offscreen, true);
     assert.equal(first.options.webPreferences.sandbox, true);
     assert.equal(first.options.webPreferences.nodeIntegration, false);
     assert.equal(first.options.webPreferences.preload, undefined);
