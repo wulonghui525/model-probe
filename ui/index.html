@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>ModelProbe · 模型探针</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">m<span>·</span></span><div>模型探针<small>MODELPROBE</small></div></div>
+    <div class="nav-label">工作空间</div>
+    <nav aria-label="主导航">
+      <button class="nav-item active" data-page="providers"><span aria-hidden="true">▦</span>监测总览</button>
+      <button class="nav-item" data-page="history"><span aria-hidden="true">◷</span>任务历史<span id="running-count" class="nav-count" hidden></span></button>
+      <button class="nav-item" data-page="plans"><span aria-hidden="true">◴</span>定时计划</button>
+      <button class="nav-item" data-page="settings"><span aria-hidden="true">⚙</span>设置</button>
+    </nav>
+    <div class="sidebar-foot"><span class="connection-dot" id="connection-dot"></span><span id="connection-label">正在连接…</span><small>本地保存 · 独立检测</small></div>
+  </aside>
+
+  <main>
+    <header class="page-header"><div class="page-intro"><p class="eyebrow" id="page-eyebrow">供应商结果对比</p><h1 id="page-title">监测总览</h1><p class="subtitle" id="page-description">查看每家供应商最新一轮的鹈鹕作品与数字指纹。</p></div><div class="header-actions"><button id="refresh" class="button ghost"><span aria-hidden="true">↻</span> 刷新</button><div class="actions" id="provider-header-actions"><button class="button secondary" id="sync-ccswitch">同步 CCSwitch</button><button class="button primary" id="new-provider">＋ 新增供应商</button></div></div></header>
+    <div id="connection-error" class="notice error" hidden></div>
+
+    <section class="page" id="page-providers">
+      <div class="panel providers-panel">
+        <div class="results-summary"><h2>供应商 <strong id="provider-count">0</strong></h2><div class="summary-counts" id="overview-stats"></div></div>
+        <div class="toolbar provider-toolbar"><div class="filter-group"><input id="provider-search" type="search" placeholder="供应商 / API / 模型" aria-label="搜索供应商"><select id="model-filter" aria-label="配置模型筛选"><option value="">全部配置模型</option></select><select id="verdict-filter" aria-label="监测结论筛选"><option value="">全部结论</option><option value="risk">高风险 · 不符 / 样本异常</option><option value="mismatch">疑似不符</option><option value="sample_anomaly">连续样本不达标</option><option value="match">支持预期</option><option value="grouped">同组匹配</option><option value="review">待复核</option><option value="error">检测异常</option><option value="config_changed">配置已变更</option><option value="running">检测中</option><option value="untested">未监测</option></select></div><div class="check-group"><label><input type="checkbox" id="check-fingerprint" checked> 数字指纹</label><label><input type="checkbox" id="check-pelican" checked> 鹈鹕动画</label></div></div>
+        <div class="batch-bar"><div class="batch-selection"><label><input id="select-all" type="checkbox" aria-label="选择当前筛选的全部供应商"> 全选</label><span id="selection-info">选择供应商开始监测</span></div><div class="actions"><button class="button small ghost" id="enable-selected" disabled>启用所选</button><button class="button small secondary" id="monitor-selected" disabled>监测所选</button><button class="button small primary" id="monitor-all">监测全部已启用</button></div></div>
+
+      </div>
+      <div id="provider-cards" class="provider-cards"></div>
+      <div id="provider-empty" class="empty-state panel" hidden></div>
+      <p class="footnote result-footnote">点击供应商“监测”选择该家的模型和思考强度；批量监测使用各家上次的选择。数字指纹每家 3 次请求，鹈鹕每家 1 次。刷新和查看已保存的动画不发送模型请求。关闭监测开关不隐藏已有结果。</p>
+    </section>
+
+    <section class="page" id="page-history" hidden>
+      <div class="summary-counts history-summary" id="history-stats"></div>
+      <div class="panel history-controls"><div class="panel-heading"><div><h2>监测轮次 <span class="count" id="history-round-count">0</span></h2><p>每页 20 轮，同轮结果不拆页，统计覆盖全部筛选结果。</p></div><button class="button small secondary danger-text" id="cancel-all">停止全部任务</button></div><div class="toolbar history-filters"><select id="history-provider" aria-label="历史供应商"><option value="">全部供应商</option></select><select id="history-kind" aria-label="历史检测类型"><option value="">全部检测类型</option><option value="fingerprint">数字指纹</option><option value="pelican">鹈鹕动画</option></select><select id="history-status" aria-label="历史执行状态"><option value="">全部状态</option><option value="queued">排队中</option><option value="running">执行中</option><option value="completed">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option><option value="interrupted">已中断</option><option value="skipped">已跳过</option></select><input id="history-from" type="date" aria-label="开始日期"><span class="filter-to">至</span><input id="history-to" type="date" aria-label="结束日期"></div></div>
+      <div id="history-cards" class="provider-cards"></div><div id="history-empty" class="empty-state panel" hidden></div>
+      <nav id="history-pagination" class="history-pagination" aria-label="任务历史分页"><span id="history-page-info" class="quiet" aria-live="polite">每页 20 轮</span><div class="actions"><button id="history-prev" class="button secondary small" disabled>上一页</button><span id="history-page-number" class="page-number">1 / 1</span><button id="history-next" class="button secondary small" disabled>下一页</button></div></nav>
+    </section>
+
+    <section class="page" id="page-plans" hidden>
+      <div class="notice"><span aria-hidden="true">◴</span><div>关闭主窗口后可在后台继续监测；完全退出或电脑休眠时暂停执行，恢复后不补跑。</div></div>
+      <div class="section-heading"><h2>我的计划 <span class="count" id="plan-count">0</span></h2><button class="button primary" id="new-plan">＋ 新建计划</button></div><div id="plan-list" class="plan-list"></div><div id="plan-empty" class="empty-state panel" hidden></div>
+    </section>
+
+    <section class="page" id="page-settings" hidden>
+      <div class="panel settings-panel"><div class="panel-heading"><div><h2>本地工作空间</h2><p>手工配置与 CCSwitch 单向读取，监测结果保存在本机。</p></div></div><div class="setting-row"><div><strong>检测引擎</strong><p id="engine-status">正在读取…</p></div><span class="badge muted" id="engine-version">lmfpd</span></div><div class="setting-row"><div><strong>数据目录</strong><p id="data-path" class="mono"></p></div><button class="button secondary small" id="open-data">打开目录</button></div><div class="setting-row"><div><strong>CCSwitch 接入</strong><p>只读同步 Codex 配置。手工供应商只保存在 ModelProbe，不写回 CCSwitch。</p><p id="source-sync-status"></p></div><label class="check-label"><input type="checkbox" id="ccswitch-enabled"> 启用接入</label></div><div class="setting-row"><div><strong>CCSwitch 数据库</strong><p id="source-db-path" class="mono"></p><p id="source-path-help"></p></div><button class="button secondary small" id="choose-source">更换数据库</button></div><div class="setting-row"><div><strong>定时与后台</strong><p>计划只在应用运行期间执行。关闭窗口可继续驻留，完全退出后停止，不补跑错过的任务。</p></div></div><div class="setting-row"><div><strong>结果说明</strong><p>数字指纹为参考库内的统计匹配，不能单独证明真实模型身份。鹈鹕作品用于观察生成表现。</p></div></div></div>
+    </section>
+  </main>
+
+  <dialog id="provider-dialog" class="modal"><form id="provider-form" autocomplete="off">
+    <div class="modal-heading"><div><p class="eyebrow">本地供应商</p><h2 id="provider-dialog-title">新增供应商</h2></div><button type="button" class="icon-button" data-close="provider-dialog" aria-label="关闭">×</button></div>
+    <input type="hidden" id="provider-id">
+    <label class="field">供应商名称<input id="provider-name" maxlength="100" required placeholder="例如：我的模型线路"></label>
+    <label class="field">API 地址<input id="provider-url" type="url" maxlength="2000" required placeholder="https://api.example.com/v1"></label>
+    <label class="field">接口协议<select id="provider-api" required><option value="responses">Responses</option><option value="chat_completions">Chat Completions</option></select></label>
+    <label class="field">API Key<input id="provider-key" type="password" maxlength="8192" autocomplete="new-password" spellcheck="false" required placeholder="输入 API Key"></label>
+    <p class="form-help key-help" id="provider-key-help">使用系统密钥保护加密保存，只用于该供应商的请求。</p>
+    <div class="form-grid"><label class="field">默认模型<input id="provider-default-model" maxlength="200" required placeholder="输入实际支持的模型名"></label><label class="field">默认思考强度<select id="provider-default-effort"><option value="">服务端默认（不传）</option><option value="none">none</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label></div>
+    <label class="check-label"><input id="provider-enabled" type="checkbox"> 启用监测</label><p class="form-help">启用后会进入“全部已启用”批量和定时范围。保存不会发送生成请求；保存后可在监测弹窗获取模型列表。</p>
+    <p class="form-help" id="provider-override-help" hidden>该供应商已有监测选择，修改默认配置后仍继续使用上次的模型与强度，可在监测弹窗调整。</p>
+    <p class="form-help provider-form-error" id="provider-form-error" role="alert" hidden></p>
+    <div class="modal-actions"><button type="button" class="button secondary" data-close="provider-dialog">取消</button><button type="submit" class="button primary" id="save-provider">保存供应商</button></div>
+  </form></dialog>
+  <dialog id="archive-provider-dialog" class="modal"><div class="modal-heading"><h2>移除手工供应商</h2><button class="icon-button" data-close="archive-provider-dialog" aria-label="关闭">×</button></div><p id="archive-provider-message" class="form-help"></p><input type="hidden" id="archive-provider-id"><div class="modal-actions"><button class="button secondary" data-close="archive-provider-dialog">取消</button><button class="button secondary danger-text" id="confirm-archive-provider">移除供应商</button></div></dialog>
+  <dialog id="monitor-dialog" class="modal"><form id="monitor-form">
+    <div class="modal-heading"><div><p class="eyebrow">供应商监测</p><h2 id="monitor-title">选择监测参数</h2></div><button type="button" class="icon-button" data-close="monitor-dialog" aria-label="关闭">×</button></div>
+    <input id="monitor-provider-id" type="hidden"><p id="monitor-endpoint" class="monitor-endpoint"></p>
+    <label class="field">监测模型<select id="monitor-model" required aria-label="选择该供应商的监测模型"></select></label>
+    <label class="field" id="monitor-custom-field" hidden>模型名称<input id="monitor-custom-model" maxlength="200" autocomplete="off" placeholder="输入该供应商支持的模型名"></label>
+    <div class="model-list-note"><span id="monitor-model-help">正在读取该供应商的模型列表…</span><button type="button" class="button small ghost" id="refresh-provider-models">刷新列表</button></div>
+    <p id="monitor-reference-help" class="form-help reference-help"></p>
+    <label class="field">思考强度<select id="monitor-effort"><option value="inherit">使用供应商默认配置</option><option value="default">服务端默认（不传）</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label>
+    <p id="monitor-effort-help" class="form-help"></p><p class="form-help">默认使用该供应商上次的选择。确认开始后保存，关闭弹窗不会修改选择。</p>
+    <div class="modal-actions"><button type="button" class="button secondary" data-close="monitor-dialog">取消</button><button type="submit" class="button primary" id="submit-monitor">开始监测</button></div>
+  </form></dialog>
+  <dialog id="plan-dialog" class="modal"><form id="plan-form"><div class="modal-heading"><div><p class="eyebrow">自动监测</p><h2 id="plan-dialog-title">新建定时计划</h2></div><button type="button" class="icon-button" data-close="plan-dialog" aria-label="关闭">×</button></div><input id="plan-id" type="hidden"><label class="field">计划名称<input id="plan-name" required maxlength="60" placeholder="例如：每日渠道巡检"></label><div class="form-grid"><label class="field">执行周期<select id="plan-mode"><option value="daily">每天</option><option value="interval">按间隔</option></select></label><label class="field" id="plan-time-field">执行时间<input id="plan-at" type="time" value="09:00" required></label><label class="field" id="plan-interval-field" hidden>间隔（分钟）<input id="plan-interval" type="number" min="15" max="10080" value="60"></label></div><div class="field">检测类型<div class="check-group bordered"><label><input id="plan-fingerprint" type="checkbox" checked> 数字指纹</label><label><input id="plan-pelican" type="checkbox" checked> 鹈鹕动画</label></div></div><label class="field">监测参数<select id="plan-settings-mode"><option value="provider">使用各家上次的选择</option><option value="fixed">此计划统一指定</option></select></label><div id="plan-fixed-settings" class="form-grid"><label class="field">监测模型<input id="plan-model" maxlength="200" placeholder="使用供应商默认配置，可选择或输入" autocomplete="off"></label><label class="field">推理强度<select id="plan-effort"><option value="inherit">使用供应商默认配置</option><option value="default">服务端默认（不传）</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option></select></label></div><label class="field">供应商范围<select id="plan-scope"><option value="all">全部已启用供应商</option><option value="selected">固定选择供应商</option></select></label><div id="plan-provider-list" class="provider-picker" hidden></div><label class="check-label"><input type="checkbox" id="plan-enabled"> 保存后启用此计划</label><p class="form-help">默认使用各家上次选择；也可为本计划统一指定。每轮执行时固定参数，保存不会调用模型。</p><div class="modal-actions"><button type="button" class="button secondary" data-close="plan-dialog">取消</button><button type="submit" class="button primary" id="save-plan">保存计划</button></div></form></dialog>
+  <dialog id="detail-dialog" class="modal detail-modal"><div class="modal-heading"><div><p class="eyebrow">运行详情</p><h2 id="detail-title">监测结果</h2></div><button class="icon-button" data-close="detail-dialog" aria-label="关闭">×</button></div><div id="detail-content"></div><div class="modal-actions"><button class="button secondary" id="copy-detail">复制结果摘要</button><button class="button primary" data-close="detail-dialog">完成</button></div></dialog>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

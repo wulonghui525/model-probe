@@ -1,0 +1,40 @@
+appId: local.lm-monitor.desktop
+productName: ModelProbe
+directories:
+  output: dist/packages
+files:
+  - main.cjs
+  - preload.cjs
+  - ui/**/*
+  - package.json
+extraResources:
+  - from: core
+    to: backend
+    filter: ["**/*.py"]
+  - from: runtime/${os}-${arch}/python
+    to: python
+    filter: ["**/*", "!**/__pycache__/**", "!**/*.pyc"]
+  - from: LICENSE
+    to: licenses/MODELPROBE-LICENSE
+  - from: THIRD_PARTY_NOTICES.md
+    to: licenses/THIRD_PARTY_NOTICES.md
+  - from: node_modules/electron/dist/LICENSE
+    to: licenses/ELECTRON-LICENSE
+beforePack: scripts/before_pack.cjs
+artifactName: ${productName}-${version}-${os}-${arch}.${ext}
+mac:
+  category: public.app-category.developer-tools
+  target: [dmg, zip]
+  identity: "-"
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  notarize: false
+  extraResources:
+    - from: node_modules/electron/dist/LICENSES.chromium.html
+      to: licenses/LICENSES.chromium.html
+win:
+  target:
+    - target: zip
+      arch: [x64]
+  # First release is an unsigned ZIP; Windows metadata signing is a later distribution step.
+  signAndEditExecutable: false

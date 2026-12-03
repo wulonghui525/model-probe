@@ -1,0 +1,32 @@
+{
+  "name": "model-probe",
+  "version": "0.4.0",
+  "description": "ModelProbe · 本地模型指纹与能力监测工具",
+  "author": "ModelProbe contributors",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "prepare:runtime": "uv run --no-project --python 3.11.15 scripts/prepare_runtime.py",
+    "build:local": "npm run prepare:runtime && electron-builder --config.electronDist=node_modules/electron/dist",
+    "build:mac": "npm run prepare:runtime && electron-builder --mac --config.electronDist=node_modules/electron/dist",
+    "build:win": "npm run prepare:runtime -- --platform win --arch x64 && electron-builder --win --x64",
+    "check": "node --check main.cjs && node --check preload.cjs && node --check ui/app.js",
+    "test": "node tests/test_ui_polling.cjs && node tests/test_thumbnail.cjs && node tests/test_provider_host.cjs && node tests/test_desktop_platforms.cjs",
+    "test:desktop": "electron tests/test_desktop_smoke.cjs",
+    "test:packaged": "node scripts/test_packaged.cjs",
+    "docs:screenshots": "electron scripts/render_demo.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.3.3",
+    "electron-builder": "26.18.0"
+  },
+  "overrides": {
+    "minimatch@>=7.0.0 <11.0.8": "11.0.10",
+    "tar": "8.1.0"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
