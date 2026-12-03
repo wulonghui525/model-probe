@@ -149,9 +149,13 @@ async function chooseSourceDatabase() {
 async function readArtifact(jobId) {
   if (typeof jobId !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(jobId)) throw new Error('作品记录无效。');
   const artifact = await callBackend('artifact', { job_id: jobId });
-  const actual = fs.realpathSync(artifact.path);
-  const root = fs.realpathSync(dataDir) + path.sep;
-  if (!actual.startsWith(root) || path.extname(actual).toLowerCase() !== '.html') throw new Error('作品路径无效。');
+  // Windows TEMP may use an 8.3 alias while Python resolves the long path. Resolve both
+  // through the OS before checking containment; path.relative also handles drive-letter casing.
+  const actual = fs.realpathSync.native(artifact.path);
+  const root = fs.realpathSync.native(dataDir);
+  const relative = path.relative(root, actual);
+  if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith(`..${path.sep}`)
+      || path.extname(actual).toLowerCase() !== '.html') throw new Error('作品路径无效。');
   if (fs.statSync(actual).size > 2 * 1024 * 1024) throw new Error('作品超过本版预览大小限制，原文仍已保留。');
   return fs.readFileSync(actual);
 }
@@ -217,6 +221,7 @@ async function captureThumbnail(jobId) {
   let win;
   let deadline;
   let expired = false;
+  let stage = 'artifact';
   try {
     return await Promise.race([
       (async () => {
@@ -226,14 +231,18 @@ async function captureThumbnail(jobId) {
         const directory = path.join(dataDir, 'thumbnails');
         const cached = path.join(directory, `${key}.png`);
         if (!fs.existsSync(cached)) {
+          stage = 'renderer';
           const renderer = artifactWindow(original, true);
           win = renderer.win;
           await win.loadURL(renderer.url);
           // Allow CSS/SVG's first paint without waiting for an animation to finish.
           await new Promise(resolve => setTimeout(resolve, 650));
           if (expired || win.isDestroyed()) throw new Error('作品没有完成首帧渲染。');
+          stage = 'capture';
           const image = await win.webContents.capturePage(undefined, {stayHidden: true, stayAwake: true});
+          if (image.isEmpty()) stage = 'empty_frame';
           if (expired || win.isDestroyed() || image.isEmpty()) throw new Error('作品没有可用图片。');
+          stage = 'cache';
           fs.mkdirSync(directory, {recursive: true, mode: 0o700});
           fs.writeFileSync(cached, image.toPNG(), {mode: 0o600});
         }
@@ -243,7 +252,8 @@ async function captureThumbnail(jobId) {
       new Promise((_, reject) => { deadline = setTimeout(() => { expired = true; reject(new Error('缩略图生成超时。')); }, 10000); })
     ]);
   } catch {
-    return {status: 'unavailable', message: '暂时无法生成作品图片，可打开原始动画查看。'};
+    // A fixed stage helps diagnose renderer failures without exposing paths or generated HTML.
+    return {status: 'unavailable', code: expired ? 'timeout' : stage, message: '暂时无法生成作品图片，可打开原始动画查看。'};
   } finally {
     clearTimeout(deadline);
     if (win && !win.isDestroyed()) win.destroy();

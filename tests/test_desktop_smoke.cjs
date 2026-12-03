@@ -83,8 +83,9 @@ const server = http.createServer((request, response) => {
   assert.equal(snapshot.jobs.every(job => job.status === 'completed' && job.has_html), true);
   assert.equal(snapshot.stats.usage.total_tokens, 6);
   for (const job of snapshot.jobs) {
+    assert.equal((await run(`readArtifact('${job.id}')`)).includes(Buffer.from('Offline pelican')), true, 'saved HTML must resolve inside the temporary data directory');
     const thumbnail = await ui(`window.monitor.thumbnail('${job.id}')`);
-    assert.equal(thumbnail.status, 'ready', 'bundled HTML preview must render');
+    assert.equal(thumbnail.status, 'ready', `bundled HTML preview must render (${thumbnail.code || 'ready'})`);
   }
   const history = await ui(`window.monitor.call('history',{page:1})`);
   assert.equal(history.pagination.page_size, 20);
