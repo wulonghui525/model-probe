@@ -71,6 +71,7 @@ GitHub 的 `Desktop packages` 工作流可手动触发，也可由 `v*` 标签�
 | `LM_MONITOR_PYTHON` | 显式指定兼容 Python 解释器 |
 | `LM_MONITOR_DATA_DIR` | 指定本地运行数据目录（旧版独立 runtime 同样随此目录） |
 | `LM_MONITOR_SOURCE_DB` | 指定只读 CCSwitch 数据库路径 |
+| `LM_MONITOR_REFERENCE_AUTO_UPDATE=0` | 禁止后台自动联网更新参考库，供离线运行与集成验证使用；手动更新仍可用 |
 
 ## 开发检查与发布准备
 
@@ -82,6 +83,8 @@ python3 scripts/check_public_files.py
 ```
 
 检查程序使用虚构凭据、MockTransport 和本机回环测试服务，不调用收费模型。CI 配置覆盖 macOS 和 Windows 的源码检查，另在 macOS 进行 Gitleaks 源码扫描，所用 Actions 固定到提交版本。
+
+参考库更新复用锁定版本 `lmfpd==0.2.0` 的版本比较与原子缓存写入；SDK 升级时须同步检查 `_data` 适配。启动和每小时在后台检查，不阻塞 JSONL 命令；检测轮次持有自己的引擎引用，更新不会改变运行中的分析或重算历史。
 
 本机还可运行源码桌面集成检查，使用临时工作区和系统密钥保护，只有回环服务请求：
 

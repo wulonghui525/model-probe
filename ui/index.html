@@ -51,6 +51,7 @@
 
     <section class="page" id="page-settings" hidden>
       <div class="panel settings-panel"><div class="panel-heading"><div><h2>本地工作空间</h2><p>手工配置与 CCSwitch 单向读取，监测结果保存在本机。</p></div></div><div class="setting-row"><div><strong>检测引擎</strong><p id="engine-status">正在读取…</p></div><span class="badge muted" id="engine-version">lmfpd</span></div><div class="setting-row"><div><strong>数据目录</strong><p id="data-path" class="mono"></p></div><button class="button secondary small" id="open-data">打开目录</button></div><div class="setting-row"><div><strong>CCSwitch 接入</strong><p>只读同步 Codex 配置。手工供应商只保存在 ModelProbe，不写回 CCSwitch。</p><p id="source-sync-status"></p></div><label class="check-label"><input type="checkbox" id="ccswitch-enabled"> 启用接入</label></div><div class="setting-row"><div><strong>CCSwitch 数据库</strong><p id="source-db-path" class="mono"></p><p id="source-path-help"></p></div><button class="button secondary small" id="choose-source">更换数据库</button></div><div class="setting-row"><div><strong>定时与后台</strong><p>计划只在应用运行期间执行。关闭窗口可继续驻留，完全退出后停止，不补跑错过的任务。</p></div></div><div class="setting-row"><div><strong>结果说明</strong><p>数字指纹为参考库内的统计匹配，不能单独证明真实模型身份。鹈鹕作品用于观察生成表现。</p></div></div></div>
+      <div class="panel settings-panel"><div class="setting-row"><div><strong>指纹参考库</strong><p id="reference-status">正在读取本地指纹库…</p></div><button class="button secondary small" id="refresh-reference">更新指纹库</button></div></div>
     </section>
   </main>
 

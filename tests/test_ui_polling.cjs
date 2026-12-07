@@ -570,6 +570,33 @@ async function main() {
   context.window.monitor.call = async () => { throw new Error('offline page failure'); };
   await run('refreshHistory(2)');
   assert.equal(run('state.historyPage'), 1, 'a failed page request must keep navigation tied to displayed records');
+  // New bank metadata changes open-dialog labels without discarding the chosen model or effort.
+  run(`
+    state.page='providers';state.refreshing=false;
+    providerModels=[{id:'gpt-6.2-sol',label:'gpt-6.2-sol',efforts:['high','xhigh']}];
+    referenceModels={};state.snapshot.engine={reference:{ready:true,models:{},built_at:'old',model_count:70}};
+    $('monitor-custom-model').value='gpt-6.2-sol';
+    $('monitor-dialog').showModal();renderMonitorModels('gpt-6.2-sol');$('monitor-effort').value='xhigh';renderOverview();
+  `);
+  assert.match(visibleText(document.getElementById('monitor-model')), /本地未收录/);
+  run(`state.snapshot.engine={reference:{ready:true,models:{'gpt-6.2-sol':'listed'},built_at:'2026-12-05T11:16:10Z',model_count:82},reference_message:'指纹库已更新'};renderOverview();`);
+  assert.match(visibleText(document.getElementById('monitor-model')), /已收录/);
+  assert.match(document.getElementById('monitor-reference-help').textContent, /已收录此模型/);
+  assert.equal(document.getElementById('monitor-model').value, 'gpt-6.2-sol');
+  assert.equal(document.getElementById('monitor-effort').value, 'xhigh');
+  assert.match(document.getElementById('reference-status').textContent, /82 个参考类别/);
+  const referenceCalls = [];
+  context.window.monitor.call = async (method) => {
+    referenceCalls.push(method);
+    if (method === 'snapshot') return run('state.snapshot');
+    assert.equal(method, 'refresh_reference');
+    run('state.snapshot.engine.reference_updating=true;');
+    return {updating:true};
+  };
+  await document.getElementById('refresh-reference').listeners.click();
+  assert.deepEqual(referenceCalls, ['refresh_reference','snapshot']);
+  assert.equal(document.getElementById('refresh-reference').disabled, true);
+  assert.equal(document.getElementById('refresh-reference').textContent, '更新中…');
   console.log('UI regression passed: stable provider cards, same-round usage, live request detail polling, preserved expansion and safe dialog closure.');
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

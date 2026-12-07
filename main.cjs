@@ -19,7 +19,7 @@ const pythonEnv = {...process.env, PYTHONUNBUFFERED: '1', PYTHONDONTWRITEBYTECOD
 // A user's unrelated Python setup must not shadow packages in the shipped interpreter.
 delete pythonEnv.PYTHONHOME;
 delete pythonEnv.PYTHONPATH;
-const methods = new Set(['snapshot', 'history', 'set_enabled', 'provider_models', 'start', 'cancel', 'save_plan', 'delete_plan', 'run_plan', 'detail', 'sync_ccswitch', 'configure_ccswitch', 'archive_provider']);
+const methods = new Set(['snapshot', 'history', 'set_enabled', 'provider_models', 'refresh_reference', 'start', 'cancel', 'save_plan', 'delete_plan', 'run_plan', 'detail', 'sync_ccswitch', 'configure_ccswitch', 'archive_provider']);
 const pending = new Map();
 const previews = new Set();
 const thumbnailWindows = new Set();

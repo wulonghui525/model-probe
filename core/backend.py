@@ -10,6 +10,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from importlib.metadata import PackageNotFoundError, version
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -33,6 +34,8 @@ WINDOWS = sys.platform == "win32"
 DEFAULT_DATA = (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "模型监测台" / "data"
                 if WINDOWS else Path.home() / ".local" / "share" / "lm-monitor")
 REQUEST_TIMEOUT = 240.0
+REFERENCE_CHECK_INTERVAL = 3600
+logger = logging.getLogger(__name__)
 
 
 def monitor_options(params):
@@ -171,6 +174,7 @@ class Backend:
         self.detector_factory = detector_factory
         self.challenge_factory = challenge_factory
         self.detector = None
+        self.reference_next_check = 0.0
         self.analysis_cache = {}
         self.inventory_error = ""
         self._closed = False
@@ -178,6 +182,7 @@ class Backend:
             self.engine = {"ready": True, "version": version("lmfpd"), "message": "本地指纹引擎已安装"}
         except PackageNotFoundError:
             self.engine = {"ready": bool(detector_factory), "version": "", "message": "尚未安装 lmfpd，请运行安装脚本"}
+        self.engine["reference"] = self.reference_status()
         # Never replay a request after restart; an interrupted upstream request may have been billed.
         for job in self.jobs.values():
             if job["status"] in ACTIVE:
@@ -648,8 +653,47 @@ class Backend:
                     self.detector = self.detector_factory()
                 else:
                     import lmfpd
-                    self.detector = lmfpd.load(ttl=float("inf"))
+                    self.detector = lmfpd.load()
             return self.detector
+
+    def refresh_reference(self, params=None):
+        """Queue one reference-only update; repeated clicks never start duplicate downloads."""
+        with self.engine_lock:
+            if self.engine.get("reference_updating"):
+                return {"updating": True}
+            self.engine.update(reference_updating=True, reference_error=False,
+                               reference_message="正在检查指纹库更新…")
+            self.reference_next_check = time.monotonic() + REFERENCE_CHECK_INTERVAL
+            self.pool.submit(self._refresh_reference)
+        return {"updating": True}
+
+    def _refresh_reference(self):
+        """Use the pinned SDK's version check and atomic cache writer, retaining valid data on failure."""
+        logger.info("Reference bank update started")
+        try:
+            import lmfpd
+            from lmfpd._data import _read_cache, _refresh, default_cache
+            cache = default_cache()
+            cached = _read_cache(cache)
+            # The SDK only downloads detector chunks when the official manifest version changed.
+            data = _refresh(lmfpd.DEFAULT_DATA_URLS, cache, cached[1] if cached else None)
+            changed = data is not None
+            detector = lmfpd.Detector(*(data if changed else cached[0]))
+            with self.engine_lock:
+                self.detector = detector
+                reference = self.reference_status()
+                reference["checked_at"] = now()
+                self.engine.update(reference=reference, reference_updating=False, reference_error=False,
+                                   reference_message="指纹库已更新" if changed else "指纹库已是最新版本")
+            logger.info("Reference bank update completed: changed=%s built_at=%s models=%s",
+                        changed, detector.built_at, len(reference["models"]))
+        except Exception:
+            # Never replace a loaded detector or delete the last usable cache after a failed check.
+            with self.engine_lock:
+                self.reference_next_check = time.monotonic() + 900
+                self.engine.update(reference_updating=False, reference_error=True,
+                                   reference_message="指纹库更新失败，保留本地版本；15 分钟后自动重试。")
+            logger.exception("Reference bank update failed; keeping the previous version")
 
     def _provider_settings(self, provider):
         """Restore only this supplier's last manual choices, falling back to its own history/config."""
@@ -710,13 +754,14 @@ class Backend:
     def reference_status(self, params=None):
         """Read existing reference metadata only; opening a model chooser never downloads a bank."""
         detector = self.detector
+        built_at = getattr(detector, "built_at", None)
         if detector is None:
             try:
                 from lmfpd._data import default_cache, _read_cache
                 cached = _read_cache(default_cache())
                 if cached is None:
                     return {"ready": False, "models": {}}
-                _, scorer = cached[0]
+                built_at, scorer = cached[0]
             except Exception:
                 return {"ready": False, "models": {}}
         else:
@@ -729,7 +774,7 @@ class Backend:
             names = reference_members({"model": model, "display_name": label})
             for name in names:
                 models[name] = "grouped" if len(names) > 1 else "listed"
-        return {"ready": True, "models": models}
+        return {"ready": True, "models": models, "model_count": len(rows), "built_at": built_at}
 
     def start(self, params, source="manual"):
         """Freeze source and effective test settings for every queued item in this round."""
@@ -750,9 +795,10 @@ class Backend:
         if not selected and not planned:
             raise ValueError("没有可执行的已启用供应商")
         challenges = []
+        detector = None
         if selected and "fingerprint" in kinds:
             try:
-                self._get_detector()
+                detector = self._get_detector()
                 if self.challenge_factory:
                     challenges = self.challenge_factory()
                 else:
@@ -834,7 +880,7 @@ class Backend:
                         self._save("provider_settings", saved)
                     groups.append((provider, created))
             for provider, created in groups:
-                self.pool.submit(self._run_provider, provider, created, challenges)
+                self.pool.submit(self._run_provider, provider, created, challenges, detector)
         if not job_ids:
             raise ValueError("所选供应商已有相同检测任务正在执行")
         return {"batch_id": batch_id, "job_ids": job_ids}
@@ -854,19 +900,19 @@ class Backend:
             return False, "同轮接入失败，后续请求已停止"
         return True, ""
 
-    def _run_provider(self, provider, job_ids, challenges):
-        """Serialize a provider across batches; different providers share a bounded pool."""
+    def _run_provider(self, provider, job_ids, challenges, detector):
+        """Serialize suppliers and keep the reference version captured before this round's sampling."""
         with self.lock:
             provider_lock = self.provider_locks.setdefault(provider.id, threading.Lock())
             endpoint_lock = self.endpoint_locks.setdefault(provider.base_url.rstrip("/"), threading.Semaphore(2))
         with provider_lock:
             for job_id in job_ids:
                 try:
-                    self._run_job(provider, job_id, challenges, endpoint_lock)
+                    self._run_job(provider, job_id, challenges, endpoint_lock, detector)
                 except Exception:
                     self._update(job_id, status="failed", error="本地执行失败，请查看已保存记录", progress="执行失败", finished_at=now())
 
-    def _run_job(self, provider, job_id, challenges, endpoint_lock):
+    def _run_job(self, provider, job_id, challenges, endpoint_lock, detector):
         """Collect raw replies with the frozen settings; retry only recoverable request failures."""
         job = self.jobs[job_id]
         allowed, reason = self._can_dispatch(job, provider)
@@ -946,7 +992,7 @@ class Backend:
         if job["kind"] == "fingerprint":
             self._update(job_id, progress="本地指纹分析")
             with self.engine_lock:
-                analysis = self.detector.analyze(accepted, strict=True)
+                analysis = detector.analyze(accepted, strict=True)
             write_text(folder / "analysis.json", json.dumps(analysis, ensure_ascii=False, indent=2))
             if analysis.get("decision") != "scored":
                 self._update(job_id, status="failed", error="官方引擎未给出有效评分", progress="无有效评分", finished_at=now())
@@ -1150,8 +1196,11 @@ class Backend:
         return result
 
     def _schedule_loop(self):
-        """Advance due times before dispatch; missed runs are skipped instead of replayed."""
+        """Check reference updates hourly and advance due plans without replaying missed runs."""
         while not self.stop.wait(1):
+            if (not self.detector_factory and os.environ.get("LM_MONITOR_REFERENCE_AUTO_UPDATE") != "0"
+                    and time.monotonic() >= self.reference_next_check):
+                self.refresh_reference()
             due = []
             with self.lock:
                 current = time.time()
@@ -1200,7 +1249,7 @@ def main():
         """Enter the same finally/close path on desktop shutdown instead of orphaning workers."""
         raise SystemExit(0)
     signal.signal(signal.SIGTERM, terminate)
-    methods = {name: getattr(backend, name) for name in ("snapshot", "history", "set_enabled", "provider_models", "start", "cancel", "save_plan", "delete_plan", "run_plan", "detail", "artifact",
+    methods = {name: getattr(backend, name) for name in ("snapshot", "history", "set_enabled", "provider_models", "refresh_reference", "start", "cancel", "save_plan", "delete_plan", "run_plan", "detail", "artifact",
                                                        "sync_ccswitch", "configure_ccswitch", "save_provider", "archive_provider", "local_credentials", "load_local_credentials")}
     try:
         for line in sys.stdin:

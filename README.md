@@ -26,12 +26,12 @@ ModelProbe 是本地运行的多供应商模型监测工具。你可以手工添
 
 ## 下载与平台
 
-当前版本：**v0.4.0**。安装包内置 Python 和检测依赖，用户无需另装 Python、Node.js 或 uv。CCSwitch 为可选接入，未安装也能手工创建供应商。
+当前版本：**v0.4.1**。安装包内置 Python 和检测依赖，用户无需另装 Python、Node.js 或 uv。CCSwitch 为可选接入，未安装也能手工创建供应商。
 
 | 平台 | 安装包 | 验证状态 |
 | --- | --- | --- |
-| macOS · Apple Silicon（M 系列） | `ModelProbe-0.4.0-mac-arm64.dmg` / `.zip` | 已通过本机打包资源集成检查 |
-| Windows 10/11 · x64 | `ModelProbe-0.4.0-win-x64.zip` | 已生成测试包，尚待 Windows 实机验收 |
+| macOS · Apple Silicon（M 系列） | `ModelProbe-0.4.1-mac-arm64.dmg` / `.zip` | 已通过本机打包资源集成检查 |
+| Windows 10/11 · x64 | `ModelProbe-0.4.1-win-x64.zip` | 已生成测试包，尚待 Windows 实机验收 |
 
 安装包发布入口为本仓库的 [Releases](https://github.com/wulonghui525/model-probe/releases)。**当前安装包已在本地构建，尚未上传 GitHub Releases**；未发布时可按[开发文档](docs/DEVELOPMENT.md#从源码运行)运行源码。
 
@@ -88,7 +88,7 @@ macOS 打开 DMG 后将应用拖入“应用程序”；Windows 请完整解压 
 
 支持 **OpenAI 兼容 Responses、Chat Completions**，可处理流式和完整 JSON 返回。符合这些协议的不同厂商或中转服务可以接入；原生 Anthropic Messages、Gemini、OAuth、网页登录及自定义认证头暂未适配。
 
-指纹评分在本机完成，参考库首次使用时由 SDK 下载。模型请求只发给所选供应商，Key 和回复不上传到指纹网站评分。手工 Key 由系统 safeStorage 加密保存，CCSwitch 配置只读同步，鹈鹕 HTML 在隔离窗口中预览。
+指纹评分在本机完成，参考库由 SDK 下载，启动后及运行期间每小时自动检查更新，也可在设置中立即更新。更新失败保留本地库；已开始的检测和历史结果使用原来的版本。模型请求只发给所选供应商，Key 和回复不上传到指纹网站评分。手工 Key 由系统 safeStorage 加密保存，CCSwitch 配置只读同步，鹈鹕 HTML 在隔离窗口中预览。
 
 检测记录保存在本机，仍可能包含私人地址和原始回复。隐私边界与问题报告方式见 [SECURITY.md](SECURITY.md)。
 

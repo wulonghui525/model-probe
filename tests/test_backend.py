@@ -441,6 +441,29 @@ class BackendChecks(unittest.TestCase):
         self.assertEqual(result["models"]["other-model"], "listed")
         self.assertNotIn("unlisted-model", result["models"])
 
+    def test_inflight_round_keeps_its_reference_after_an_update(self):
+        self.enable()
+        entered, release = threading.Event(), threading.Event()
+        original = self.app.collector
+
+        def collect(*args):
+            entered.set()
+            self.assertTrue(release.wait(3))
+            return original(*args)
+
+        self.app.collector = collect
+        try:
+            result = self.app.start({"provider_ids": ["p1"], "kinds": ["fingerprint"]})
+            self.assertTrue(entered.wait(3))
+            self.app.detector = mock.Mock()
+            self.app.detector.analyze.side_effect = AssertionError("unexpected new scorer")
+        finally:
+            release.set()
+        self.finish()
+        job = self.app.jobs[result["job_ids"][0]]
+        self.assertEqual(job["status"], "completed")
+        self.assertEqual(job["analysis"]["prediction_name"], "offline-candidate")
+
     def test_inflight_request_is_visible_before_the_collector_returns(self):
         entered = threading.Event()
         release = threading.Event()
@@ -761,7 +784,8 @@ class BackendChecks(unittest.TestCase):
         process = subprocess.Popen([sys.executable, str(program), "--data-dir", str(self.path / "daemon"),
                                     "--db", str(self.source)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                                   env={**__import__("os").environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+                                   env={**__import__("os").environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
+                                        "LM_MONITOR_REFERENCE_AUTO_UPDATE": "0"})
         try:
             process.stdin.write(json.dumps({"id": 7, "method": "snapshot", "params": {}}) + "\n")
             process.stdin.flush()

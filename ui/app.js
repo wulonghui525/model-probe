@@ -96,6 +96,14 @@ function renderOverview() {
   options($('history-provider'), providerOptions, '全部供应商');
   $('engine-status').textContent = engine.message || (engine.ready ? '已就绪，可进行数字指纹分析。' : '尚未就绪，请检查本地检测环境。');
   $('engine-version').textContent = engine.version ? `lmfpd ${engine.version}` : 'lmfpd';
+  const reference = engine.reference;
+  $('reference-status').textContent = [reference?.built_at ? `本地版本 ${date(reference.built_at)} · ${reference.model_count} 个参考类别` : '本地参考库尚未加载', engine.reference_message || '启动后自动检查，运行期间每小时检查。'].join('；');
+  $('refresh-reference').disabled = Boolean(engine.reference_updating);
+  $('refresh-reference').textContent = engine.reference_updating ? '更新中…' : '更新指纹库';
+  if ($('monitor-dialog').open && reference?.ready && JSON.stringify(referenceModels) !== JSON.stringify(reference.models)) {
+    referenceModels = reference.models;
+    renderMonitorModels();
+  }
   $('data-path').textContent = state.snapshot.data_dir || '—';
   const source = state.snapshot.ccswitch || {};
   $('ccswitch-enabled').checked = source.enabled !== false;
@@ -279,8 +287,8 @@ function resultCard(round, provider = null) {
   let prediction = assessment.code === 'grouped' ? round.model : assessment.prediction_name;
   if (!prediction) prediction = !fingerprint ? provider ? '本轮未测指纹' : '当前筛选未包含指纹' : assessment.code === 'sample_anomaly' ? '数字样本异常' : isActive(fingerprint) ? '数字指纹检测中' : '未取得有效指纹';
   const matchLabel = assessment.code === 'grouped' ? '参考组匹配度' : '库内匹配度';
-  const result = node('div', {class: 'fingerprint-result'}, node('span', {class: 'result-label', text: '数字指纹'}), node('strong', {class: 'fingerprint-candidate', text: prediction}), typeof assessment.probability === 'number' ? node('span', {class: 'match-weight', text: `${matchLabel} ${probability(assessment.probability)}`}) : null);
-  const metadata = node('div', {class: 'compact-meta'}, node('span', {class: 'result-label', text: '监测模型'}), node('span', {class: 'tested-model', text: text(round.model || provider?.model, '未配置')}), node('span', {class: 'tested-effort', text: `推理 · ${effortText(round)}`}));
+  const result = node('div', {class: 'fingerprint-result'}, node('span', {class: 'result-label', text: '数字指纹'}), node('strong', {class: 'fingerprint-candidate', text: prediction, title: prediction}), typeof assessment.probability === 'number' ? node('span', {class: 'match-weight', text: `${matchLabel} ${probability(assessment.probability)}`}) : null);
+  const metadata = node('div', {class: 'compact-meta'}, node('span', {class: 'result-label', text: '监测模型'}), node('span', {class: 'tested-model', text: text(round.model || provider?.model, '未配置'), title: text(round.model || provider?.model, '未配置')}), node('span', {class: 'tested-effort', text: `推理 · ${effortText(round)}`}));
   const information = node('div', {class: 'result-information'}, result, metadata);
   const usage = roundUsage(round);
   const tokenSummary = node('div', {class: 'card-token-usage', title: `按供应商已返回用量汇总，包含重试；${usage.reported_requests}/${usage.request_count} 次请求返回用量。输入 ${tokens(usage.input_tokens)}，输出 ${tokens(usage.output_tokens)}。`}, node('span', {text: '本轮 Token'}), node('strong', {text: usageText(usage, activeJobs.length > 0)}));
@@ -423,10 +431,11 @@ async function loadProviderModels(id, refresh = false) {
 function renderMonitorModels(initialModel) {
   const manual = initialModel === undefined && $('monitor-model').value === '__custom__';
   const selected = initialModel ?? monitorSettings().model_override;
-  const labels = {listed: '已收录', grouped: '合并类别', unlisted: '未收录'};
+  const labels = {listed: '已收录', grouped: '合并类别', unlisted: '本地未收录'};
   const rows = providerModels.map((model) => {
     const label = model.label === model.id ? model.id : `${model.label} · ${model.id}`;
-    return [model.id, labels[model.reference] ? `${label} · ${labels[model.reference]}` : label];
+    const reference = referenceModels === null ? null : referenceModels[model.id.toLowerCase()] || 'unlisted';
+    return [model.id, labels[reference] ? `${label} · ${labels[reference]}` : label];
   });
   if (selected && !rows.some(([value]) => value === selected) && !manual) rows.unshift([selected, `${selected}（上次选择 / 本地配置）`]);
   rows.push(['__custom__', '手动输入模型名…']);
@@ -443,7 +452,7 @@ function monitorModelChanged() {
   const status = referenceModels?.[model];
   let reference = '参考库尚未加载；首次数字监测时获取，模型选择不受影响。';
   if (referenceModels !== null) {
-    reference = status === 'listed' ? '指纹参考库已收录此模型。' : '指纹参考库未收录此模型；仍可监测和生成鹈鹕，身份判读可能需要复核。';
+    reference = status === 'listed' ? '指纹参考库已收录此模型。' : '本地指纹参考库未收录此模型，可在设置中更新指纹库；仍可监测和生成鹈鹕，身份判读可能需要复核。';
     if (status === 'grouped') reference = '此模型属于合并参考类别，指纹结果不能区分组内模型。';
   }
   $('monitor-reference-help').textContent = reference;
@@ -708,6 +717,7 @@ $('sync-ccswitch').addEventListener('click', syncProviders);
 $('confirm-archive-provider').addEventListener('click', () => action(async () => { await call('archive_provider', {id: $('archive-provider-id').value}); $('archive-provider-dialog').close(); }, '供应商已移除，历史已保留。'));
 $('ccswitch-enabled').addEventListener('change', () => action(() => call('configure_ccswitch', {enabled: $('ccswitch-enabled').checked})));
 $('choose-source').addEventListener('click', () => action(() => window.monitor.chooseSourceDatabase()));
+$('refresh-reference').addEventListener('click', () => action(() => call('refresh_reference'), '已开始检查指纹库更新，不会发送模型生成请求。'));
 $('provider-search').addEventListener('input', renderProviders); $('model-filter').addEventListener('change', renderProviders); $('verdict-filter').addEventListener('change', renderProviders);
 $('select-all').addEventListener('change', (event) => { for (const provider of filteredProviders()) { if (event.target.checked) state.selected.add(provider.id); else state.selected.delete(provider.id); } renderProviders(); });
 for (const kind of ['fingerprint', 'pelican']) $(`check-${kind}`).addEventListener('change', updateSelection);

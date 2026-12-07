@@ -13,6 +13,7 @@ assert.ok(temporary, 'Use npm run test:desktop or npm run test:packaged so the p
 const data = path.join(temporary, 'data');
 process.env.LM_MONITOR_DATA_DIR = data;
 process.env.LM_MONITOR_SOURCE_DB = path.join(temporary, 'missing.db');
+process.env.LM_MONITOR_REFERENCE_AUTO_UPDATE = '0';
 let startup;
 const appProxy = new Proxy(electron.app, {get(target, property) {
   if (property === 'isPackaged') return Boolean(process.env.MODELPROBE_TEST_RESOURCES);
@@ -98,6 +99,21 @@ const server = http.createServer((request, response) => {
   assert.equal(await ui(`document.getElementById('history-round-count').textContent`), '2');
   assert.match(await ui(`document.getElementById('history-page-info').textContent`), /第 1–2 轮，共 2 轮/);
   assert.equal(await ui(`document.getElementById('history-next').disabled`), true);
+  // Measure the rendered layout: long names stay on one line and time follows the result directly.
+  const layout = await ui(`(() => {
+    state.history[0].model='MiniMax-M2.7-highspeed';renderHistory();
+    const card=document.querySelector('#history-cards .provider-card');
+    const model=card.querySelector('.tested-model');
+    const information=card.querySelector('.result-information').getBoundingClientRect();
+    const timing=card.querySelector('.card-timing').getBoundingClientRect();
+    return {height:model.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(model).lineHeight),
+      title:model.title,gap:timing.top-information.bottom,
+      heights:[...document.querySelectorAll('#history-cards .provider-card')].map(item=>item.getBoundingClientRect().height)};
+  })()`);
+  assert.equal(layout.title, 'MiniMax-M2.7-highspeed');
+  assert.ok(layout.height <= layout.lineHeight + 1, 'model name must fit one rendered line');
+  assert.ok(layout.gap >= 0 && layout.gap <= 10, 'time must remain close to the result columns');
+  assert.ok(Math.max(...layout.heights) - Math.min(...layout.heights) <= 1, 'round cards must remain equal height');
   assert.equal(requests.length, 2);
   for (const request of requests) assert.equal(request.authorization, 'Bearer offline-desktop-' + (request.url.endsWith('/responses') ? 'responses' : 'chat') + '-key');
   for (const name of ['monitor.db', 'monitor.db-wal', 'monitor.db-shm']) {
