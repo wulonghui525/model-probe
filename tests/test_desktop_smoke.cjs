@@ -114,6 +114,23 @@ const server = http.createServer((request, response) => {
   assert.ok(layout.height <= layout.lineHeight + 1, 'model name must fit one rendered line');
   assert.ok(layout.gap >= 0 && layout.gap <= 10, 'time must remain close to the result columns');
   assert.ok(Math.max(...layout.heights) - Math.min(...layout.heights) <= 1, 'round cards must remain equal height');
+  // A long unavailable reason must not add blank footer space to its ready peers.
+  const footers = await ui(`(async () => {
+    state.snapshot=await window.monitor.call('snapshot');
+    state.snapshot.providers.push({...state.snapshot.providers[0],id:'unavailable-layout',name:'Unavailable peer',
+      ready:false,reason:'远程 API 必须使用 HTTPS；仅本机回环地址允许 HTTP。请检查该供应商的连接配置。',
+      latest_round:null,enabled:false});
+    setPage('providers');renderProviders();
+    return [...document.querySelectorAll('#provider-cards .provider-card')].map(card=>({
+      gap:card.querySelector('.compact-controls').getBoundingClientRect().top-card.querySelector('.card-token-usage').getBoundingClientRect().bottom,
+      height:card.getBoundingClientRect().height,
+      footer:card.querySelector('.compact-controls').getBoundingClientRect().top
+    }));
+  })()`);
+  assert.equal(footers.length, 3);
+  assert.ok(footers.every(card => card.gap >= 0 && card.gap <= 10), 'Token-to-buttons spacing must remain compact with unavailable peers');
+  assert.ok(Math.max(...footers.map(card=>card.height))-Math.min(...footers.map(card=>card.height))<=1, 'supplier cards must remain equal height');
+  assert.ok(Math.max(...footers.map(card=>card.footer))-Math.min(...footers.map(card=>card.footer))<=1, 'supplier buttons must stay aligned');
   assert.equal(requests.length, 2);
   for (const request of requests) assert.equal(request.authorization, 'Bearer offline-desktop-' + (request.url.endsWith('/responses') ? 'responses' : 'chat') + '-key');
   for (const name of ['monitor.db', 'monitor.db-wal', 'monitor.db-shm']) {

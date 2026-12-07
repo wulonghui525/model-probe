@@ -283,6 +283,11 @@ function resultCard(round, provider = null) {
   chips.append(badge(`${verdict}${typeof assessment.score === 'number' ? ` · ${score(assessment.score)}分` : ''}`, color));
   if (pelican) chips.append(badge(pelican.has_html ? '鹈鹕已生成' : pelican.status === 'queued' ? '鹈鹕排队中' : isActive(pelican) ? '鹈鹕生成中' : '鹈鹕无作品'));
   if (round.config_current === false) chips.append(badge('旧配置', 'amber'));
+  // Keep unavailable reasons in the status row so they cannot stretch every equal-height card.
+  if (provider && !provider.ready) {
+    const reason = text(provider.reason, '配置暂不可用');
+    chips.append(node('span', {class: 'provider-unavailable', text: reason, title: reason}));
+  }
   // The backend verified that this reference group contains the configured model; preserve the full group in details.
   let prediction = assessment.code === 'grouped' ? round.model : assessment.prediction_name;
   if (!prediction) prediction = !fingerprint ? provider ? '本轮未测指纹' : '当前筛选未包含指纹' : assessment.code === 'sample_anomaly' ? '数字样本异常' : isActive(fingerprint) ? '数字指纹检测中' : '未取得有效指纹';
@@ -299,8 +304,7 @@ function resultCard(round, provider = null) {
   if (fingerprint && pelican) controls.append(button('鹈鹕原文', 'small ghost', () => showDetail(pelican.job_id || pelican.id)));
   if (activeJobs.length) controls.append(button('取消本轮', 'small ghost danger-text', () => action(() => Promise.all(activeJobs.map((job) => call('cancel', {job_id: job.job_id || job.id}))), '已停止本轮未完成的检测。')));
   if (provider && !provider.ready) controls.title = text(provider.reason, '暂不支持此配置');
-  const unavailable = provider && !provider.ready ? node('p', {class: 'provider-unavailable', text: text(provider.reason, '配置暂不可用')}) : null;
-  return node('article', {class: `provider-card result-${color}`, ariaLabel: `${supplierName} ${verdict}`}, pelicanArtwork(pelican, supplierName, provider ? '未生成鹈鹕' : '当前筛选未包含鹈鹕'), node('div', {class: 'result-card-body'}, header, endpoint, chips, information, roundTiming(round), tokenSummary, unavailable, controls));
+  return node('article', {class: `provider-card result-${color}`, ariaLabel: `${supplierName} ${verdict}`}, pelicanArtwork(pelican, supplierName, provider ? '未生成鹈鹕' : '当前筛选未包含鹈鹕'), node('div', {class: 'result-card-body'}, header, endpoint, chips, information, roundTiming(round), tokenSummary, controls));
 }
 function updateSelection() {
   const selected = state.snapshot.providers.filter((p) => state.selected.has(p.id));
