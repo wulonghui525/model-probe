@@ -34,6 +34,8 @@ WINDOWS = sys.platform == "win32"
 DEFAULT_DATA = (Path(os.environ.get("APPDATA", Path.home() / "AppData" / "Roaming")) / "模型监测台" / "data"
                 if WINDOWS else Path.home() / ".local" / "share" / "lm-monitor")
 REQUEST_TIMEOUT = 240.0
+# Detailed SVG/HTML output can take longer than numeric fingerprint samples.
+PELICAN_REQUEST_TIMEOUT = 600.0
 REFERENCE_CHECK_INTERVAL = 3600
 logger = logging.getLogger(__name__)
 
@@ -1003,7 +1005,8 @@ class Backend:
         self._update(job_id, status="completed", progress=progress, elapsed_seconds=round(time.monotonic() - started, 2), finished_at=now())
 
     def _collect_process(self, provider, prompt, out_dir, cancelled, job_id):
-        """Bound each worker on all platforms and retain flushed evidence after forced termination."""
+        """Give HTML generation ten minutes; enforce the same deadline in parent and worker."""
+        timeout = PELICAN_REQUEST_TIMEOUT if self.jobs.get(job_id, {}).get("kind") == "pelican" else REQUEST_TIMEOUT
         snapshot = {"id": provider.id, "name": provider.name, "current": provider.current,
                     "base_url": provider.base_url, "model": provider.model, "api": provider.api,
                     "provider_source": provider.provider_source, "config_revision": provider.config_revision,
@@ -1015,14 +1018,14 @@ class Backend:
                                    text=True, encoding="utf-8", creationflags=subprocess.CREATE_NO_WINDOW if WINDOWS else 0)
         with self.lock:
             self.processes[job_id] = process
-        payload = json.dumps({"provider": snapshot, "prompt": prompt, "out_dir": str(out_dir), "timeout": REQUEST_TIMEOUT}, ensure_ascii=False)
+        payload = json.dumps({"provider": snapshot, "prompt": prompt, "out_dir": str(out_dir), "timeout": timeout}, ensure_ascii=False)
         interrupted = None
         try:
             try:
                 output, _ = process.communicate(payload, timeout=0.25)
             except subprocess.TimeoutExpired:
                 while True:
-                    if cancelled.is_set() or self.stop.is_set() or time.monotonic() - started >= REQUEST_TIMEOUT:
+                    if cancelled.is_set() or self.stop.is_set() or time.monotonic() - started >= timeout:
                         interrupted = "cancelled" if cancelled.is_set() or self.stop.is_set() else "total_timeout"
                         try:
                             if WINDOWS:

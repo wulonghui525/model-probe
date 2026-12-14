@@ -20,6 +20,54 @@ from provider_inventory import Provider
 class ProcessLifecycleChecks(unittest.TestCase):
     """Verify actual child reaping and partial evidence, including the Windows termination branch."""
 
+    def test_pelican_can_complete_after_the_fingerprint_deadline(self):
+        class SlowUpstream(BaseHTTPRequestHandler):
+            """Finish a valid local stream after the numeric budget, within the HTML budget."""
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                html = "<!doctype html><html><body><svg></svg></body></html>"
+                try:
+                    delta = {"type": "response.output_text.delta", "delta": html}
+                    self.wfile.write(("data: " + json.dumps(delta) + "\n\n").encode())
+                    self.wfile.flush()
+                    time.sleep(2)
+                    complete = {"type": "response.completed", "response": {"status": "completed"}}
+                    self.wfile.write(("data: " + json.dumps(complete) + "\n\n").encode())
+                    self.wfile.flush()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # The fingerprint request intentionally exceeds its shorter deadline.
+
+            def log_message(self, *args):
+                """Keep fixture output local and quiet."""
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), SlowUpstream)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            for kind in ("fingerprint", "pelican"):
+                with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary, ExitStack() as stack:
+                    app = backend.Backend(Path(temporary) / "data", Path(temporary) / "missing.db", start_scheduler=False)
+                    stack.callback(app.close)
+                    app.jobs["offline"] = {"kind": kind, "status": "completed"}
+                    provider = Provider("offline", "Local", False, f"http://127.0.0.1:{server.server_port}/v1",
+                                        "mock-model", "responses", api_key="offline-timeout-key")
+                    stack.enter_context(mock.patch.object(backend, "REQUEST_TIMEOUT", 1.5))
+                    stack.enter_context(mock.patch.object(backend, "PELICAN_REQUEST_TIMEOUT", 5.0))
+                    result = app._collect_process(provider, "original prompt", app.root / "sample", threading.Event(), "offline")
+                    self.assertEqual(result["status"], "completed" if kind == "pelican" else "failed")
+                    self.assertEqual(result["parameters"]["total_timeout_seconds"], 5.0 if kind == "pelican" else 1.5)
+                    self.assertEqual(result["parameters"]["idle_timeout_seconds"], 90)
+                    self.assertEqual(result["request_count"], 1)
+                    self.assertFalse(app.processes, "finished and timed-out children must be reaped")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(2)
+
     def test_stalled_worker_timeout_and_cancel_preserve_chinese_text(self):
         released = threading.Event()
 

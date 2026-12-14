@@ -26,12 +26,12 @@ ModelProbe 是本地运行的多供应商模型监测工具。你可以手工添
 
 ## 下载与平台
 
-当前版本：**v0.4.1**。安装包内置 Python 和检测依赖，用户无需另装 Python、Node.js 或 uv。CCSwitch 为可选接入，未安装也能手工创建供应商。
+当前版本：**v0.4.2**。安装包内置 Python 和检测依赖，用户无需另装 Python、Node.js 或 uv。CCSwitch 为可选接入，未安装也能手工创建供应商。
 
 | 平台 | 安装包 | 验证状态 |
 | --- | --- | --- |
-| macOS · Apple Silicon（M 系列） | `ModelProbe-0.4.1-mac-arm64.dmg` / `.zip` | 已通过本机打包资源集成检查 |
-| Windows 10/11 · x64 | `ModelProbe-0.4.1-win-x64.zip` | 已生成测试包，尚待 Windows 实机验收 |
+| macOS · Apple Silicon（M 系列） | `ModelProbe-0.4.2-mac-arm64.dmg` / `.zip` | 已通过本机打包资源集成检查 |
+| Windows 10/11 · x64 | `ModelProbe-0.4.2-win-x64.zip` | 已生成测试包，尚待 Windows 实机验收 |
 
 安装包发布入口为本仓库的 [Releases](https://github.com/wulonghui525/model-probe/releases)。**当前安装包已在本地构建，尚未上传 GitHub Releases**；未发布时可按[开发文档](docs/DEVELOPMENT.md#从源码运行)运行源码。
 
